@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027재정파일</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;color:#172033;background:#f4f6fa}
+*{box-sizing:border-box}body{margin:0}header{background:#17365d;color:white;padding:20px max(16px,calc((100% - 1180px)/2))}
+header h1{margin:0;font-size:24px}header p{margin:6px 0 0;color:#dbe7f5;font-size:13px}
+main{max-width:1180px;margin:20px auto;padding:0 14px}.notice{background:#fff8df;border:1px solid #f0d98d;padding:11px 14px;border-radius:10px;font-size:13px;margin-bottom:14px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}.card,.panel{background:white;border:1px solid #e2e7ef;border-radius:12px;padding:14px;box-shadow:0 2px 8px #1b2b4510}
+.card small{color:#667085}.card strong{display:block;font-size:21px;margin-top:5px}.positive{color:#147d4b}.negative{color:#c0392b}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}nav button,.btn{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:9px 13px;cursor:pointer;font:inherit}
+nav button.active,.btn.primary{background:#17365d;color:white;border-color:#17365d}button:hover{filter:brightness(.97)}
+.panel{margin:12px 0;overflow:hidden}.panel h2{font-size:17px;margin:0 0 12px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+input,select{border:1px solid #cbd5e1;border-radius:7px;padding:9px;font:inherit;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #edf0f4;padding:9px 8px;text-align:left;vertical-align:middle}th{background:#f7f9fc;color:#475467;white-space:nowrap}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+details{border-bottom:1px solid #edf0f4}summary{padding:11px 4px;cursor:pointer;font-weight:650;display:flex;justify-content:space-between;gap:10px}
+summary span:last-child{font-variant-numeric:tabular-nums;color:#344054}
+.row-actions{display:flex;gap:5px}.smallbtn{padding:5px 8px;font-size:12px}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.months button{padding:8px 4px}
+form.entry{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:9px;align-items:end}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#475467}.field input,.field select{width:100%}
+.hidden{display:none!important}.muted{color:#667085}.empty{padding:22px;text-align:center;color:#98a2b3}
+footer{color:#667085;font-size:12px;text-align:center;padding:24px}
+@media(max-width:760px){.cards{grid-template-columns:repeat(2,1fr)}form.entry{grid-template-columns:repeat(2,minmax(0,1fr))}.months{grid-template-columns:repeat(4,1fr)}main{padding:0 9px}.card strong{font-size:18px}table{font-size:12px}th,td{padding:7px 5px}}
+@media(max-width:420px){form.entry{grid-template-columns:1fr 1fr}.toolbar>*{flex:1}.months{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>2027재정파일</h1><p>교회 헌금 · 지출 통합 장부</p></header>
+<main>
+<div class="notice">이 앱의 자료는 현재 사용 중인 브라우저에만 저장됩니다(localStorage). 중요한 자료는 정기적으로 엑셀로 내보내 백업하세요. 초기 예시는 테스트용 가상 데이터입니다.</div>
+<section class="cards">
+<div class="card"><small>이월금</small><strong id="carryCard">0원</strong></div>
+<div class="card"><small>헌금 총액</small><strong id="incomeCard" class="positive">0원</strong></div>
+<div class="card"><small>지출 총액</small><strong id="expenseCard" class="negative">0원</strong></div>
+<div class="card"><small>현재 잔액</small><strong id="balanceCard">0원</strong></div>
+</section>
+<nav id="tabs">
+<button data-tab="total" class="active">총합</button><button data-tab="monthly">월별</button><button data-tab="daily">일자별</button><button data-tab="people">개인별</button><button data-tab="expenses">지출</button><button data-tab="ledger">장부</button><button data-tab="manage">입력·가져오기</button>
+</nav>
+<div id="view"></div>
+</main>
+<footer>2027재정파일 · 데이터는 이 기기의 브라우저에 저장됩니다.</footer>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+(()=> {
+'use strict';
+const KEY='church-finance-2027-v1';
+const incomeTypes=['주일헌금','십일조','감사헌금','선교헌금','건축헌금','기타'];
+const expenseTypes=['목회비','관리비','선교비','회의비','부담금','경조비'];
+const won=n=>(Number(n)||0).toLocaleString('ko-KR')+'원';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const sample=()=>({carry:1000000,incomes:[
+{id:uid(),date:'2027-01-03',type:'주일헌금',name:'샘플 가정 A',amount:100000},
+{id:uid(),date:'2027-01-03',type:'십일조',name:'샘플 가정 B',amount:200000},
+{id:uid(),date:'2027-01-10',type:'감사헌금',name:'샘플 가정 A',amount:50000}],
+expenses:[{id:uid(),date:'2027-01-05',category:'관리비',item:'전기요금',amount:65000,memo:'샘플 지출'}]});
+function uid(){return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.incomes)&&Array.isArray(x.expenses))return x}catch(e){}return sample()}
+let db=load(),tab='total',month=12,person='',expanded=true,expenseCat='',edit=null,preview=null;
+function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+function sum(a){return a.reduce((s,x)=>s+(Number(x.amount)||0),0)}
+function sorted(a){return [...a].sort((x,y)=>(x.date||'').localeCompare(y.date||''))}
+function group(a,key){return a.reduce((o,x)=>((o[key(x)]??=[]).push(x),o),{})}
+function el(id){return document.getElementById(id)}
+function totals(){return {income:sum(db.incomes),expense:sum(db.expenses),balance:Number(db.carry||0)+sum(db.incomes)-sum(db.expenses)}}
+function cards(){const t=totals();el('carryCard').textContent=won(db.carry);el('incomeCard').textContent=won(t.income);el('expenseCard').textContent=won(t.expense);el('balanceCard').textContent=won(t.balance);el('balanceCard').className=t.balance<0?'negative':'positive'}
+function table(headers,rows){return `<div style="overflow-x:auto"><table><thead><tr>${headers.map((h,i)=>`<th class="${i===headers.length-1?'num':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}" class="empty">자료가 없습니다.</td></tr>`}</tbody></table></div>`}
+function incomeRows(a,actions=false){return sorted(a).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.type)}</td><td>${esc(x.name)}</td><td class="num">${won(x.amount)}</td>${actions?`<td><div class="row-actions"><button class="smallbtn" onclick="app.edit('income','${x.id}')">수정</button><button class="smallbtn" onclick="app.del('income','${x.id}')">삭제</button></div></td>`:''}</tr>`)}
+function expenseRows(a,actions=false){return sorted(a).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.category)}</td><td>${esc(x.item)}</td><td class="num">${won(x.amount)}</td><td>${esc(x.memo)}</td>${actions?`<td><div class="row-actions"><button class="smallbtn" onclick="app.edit('expense','${x.id}')">수정</button><button class="smallbtn" onclick="app.del('expense','${x.id}')">삭제</button></div></td>`:''}</tr>`)}
+function dayGroups(a){return group(sorted(a),x=>x.date)}
+function incomeDetails(a){const g=dayGroups(a);return Object.keys(g).sort().map(d=>`<details ${expanded?'open':''}><summary><span>${d} · ${g[d].length}건</span><span>${won(sum(g[d]))}</span></summary>${table(['항목','이름','금액'],g[d].map(x=>`<tr><td>${esc(x.type)}</td><td>${esc(x.name)}</td><td class="num">${won(x.amount)}</td></tr>`))}</details>`).join('')||'<div class="empty">헌금 기록이 없습니다.</div>'}
+function totalView(){return `<section class="panel"><h2>기간 전체 요약</h2><div class="toolbar"><button class="btn" onclick="app.expand(true)">전체 펼치기</button><button class="btn" onclick="app.expand(false)">전체 접기</button><span class="muted">날짜 오름차순</span></div>${incomeDetails(sorted(db.incomes))}</section>`}
+function monthlyView(){const months=[12,1,2,3,4,5,6,7,8,9,10,11];return `<section class="panel"><h2>월별 헌금</h2><div class="months">${months.map(m=>`<button class="btn ${month===m?'primary':''}" onclick="app.month(${m})">${m}월</button>`).join('')}</div><p class="muted">${month===12?'2026년':'2027년'} ${month}월 헌금 내역</p>${incomeDetails(db.incomes.filter(x=>Number(x.date.slice(5,7))===month))}</section>`}
+function dailyView(){const g=dayGroups(db.incomes),rows=Object.keys(g).sort().map(d=>`<tr><td>${d}</td><td>${g[d].length}건</td><td class="num">${won(sum(g[d]))}</td></tr>`);return `<section class="panel"><h2>일자별 헌금 합계</h2>${table(['날짜','건수','합계'],rows)}</section>`}
+function peopleView(){const start=el('startDate')?.value||'',end=el('endDate')?.value||'';const a=db.incomes.filter(x=>(!start||x.date>=start)&&(!end||x.date<=end));const g=group(a,x=>x.name);let list=Object.keys(g).sort().map(n=>`<tr><td><button class="smallbtn" onclick="app.person('${esc(n).replace(/'/g,"\\'")}')">${esc(n)}</button></td><td>${g[n].length}건</td><td class="num">${won(sum(g[n]))}</td></tr>`);let detail='';if(person&&g[person])detail=`<section class="panel"><h2>${esc(person)} 개인 헌금 내역</h2>${table(['날짜','항목','금액'],sorted(g[person]).map(x=>`<tr><td>${x.date}</td><td>${esc(x.type)}</td><td class="num">${won(x.amount)}</td></tr>`).concat([`<tr><th colspan="2">총합</th><th class="num">${won(sum(g[person]))}</th></tr>`]))}</section>`;return `<section class="panel"><h2>개인별 헌금</h2><div class="toolbar"><label>시작일 <input id="startDate" type="date" value="${start}"></label><label>종료일 <input id="endDate" type="date" value="${end}"></label><button class="btn" onclick="app.filterPeople()">검색</button><button class="btn" onclick="app.clearPeople()">전체 기간</button></div>${table(['이름','건수','합계'],list)}</section>${detail}`}
+function expenseView(){const g=group(db.expenses,x=>x.category);return `<section class="panel"><h2>지출 내역</h2><div class="toolbar">${expenseTypes.map(c=>`<button class="btn ${expenseCat===c?'primary':''}" onclick="app.expCat('${c}')">${c} · ${won(sum(g[c]||[]))}</button>`).join('')}<button class="btn" onclick="app.expCat('')">전체</button></div>${table(['날짜','분류','항목','금액','메모'],expenseRows(sorted(db.expenses.filter(x=>!expenseCat||x.category===expenseCat))))}</section>`}
+function ledgerView(){let balance=Number(db.carry)||0;const all=[...db.incomes.map(x=>({...x,kind:'헌금',label:x.type,delta:Number(x.amount)})),...db.expenses.map(x=>({...x,kind:'지출',label:x.category+' · '+x.item,delta:-Number(x.amount)}))].filter(x=>x.date).sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind));const rows=all.map(x=>{balance+=x.delta;return `<tr><td>${x.date}</td><td>${x.kind}</td><td>${esc(x.label)}${x.name?' · '+esc(x.name):''}</td><td class="num">${x.delta>0?'+':''}${won(x.delta)}</td><td class="num">${won(balance)}</td></tr>`});return `<section class="panel"><h2>누적 장부</h2><p>시작 이월금: <b>${won(db.carry)}</b></p>${table(['날짜','구분','내용','증감','잔액'],rows)}</section>`}
+function manageView(){const isE=edit?.kind==='expense',rec=edit?(isE?db.expenses:db.incomes).find(x=>x.id===edit.id):null;return `<section class="panel"><h2>${edit?'기록 수정':'새 기록 입력'}</h2><div class="toolbar"><button class="btn ${!isE?'primary':''}" onclick="app.formKind('income')">헌금 입력</button><button class="btn ${isE?'primary':''}" onclick="app.formKind('expense')">지출 입력</button></div><form class="entry" id="entryForm" onsubmit="app.submit(event)">
+<input type="hidden" name="id" value="${rec?.id||''}"><input type="hidden" name="kind" value="${isE?'expense':'income'}">
+<label class="field">날짜<input name="date" type="date" required value="${rec?.date||today()}"></label>
+${isE?`<label class="field">분류<select name="category">${expenseTypes.map(x=>`<option ${rec?.category===x?'selected':''}>${x}</option>`)}</select></label><label class="field">항목<input name="item" required value="${esc(rec?.item||'')}" placeholder="예: 전기요금"></label><label class="field">금액(원)<input name="amount" type="number" min="1" step="1" required value="${rec?.amount||''}"></label><label class="field">메모<input name="memo" value="${esc(rec?.memo||'')}"></label>`:
+`<label class="field">항목<select name="type">${incomeTypes.map(x=>`<option ${rec?.type===x?'selected':''}>${x}</option>`)}</select></label><label class="field">이름<input name="name" required value="${esc(rec?.name||'')}" placeholder="이름"></label><label class="field">금액(원)<input name="amount" type="number" min="1" step="1" required value="${rec?.amount||''}"></label>`}
+<div class="toolbar"><button class="btn primary" type="submit">${edit?'수정 저장':'추가'}</button>${edit?'<button class="btn" type="button" onclick="app.cancelEdit()">취소</button>':''}</div></form></section>
+<section class="panel"><h2>이월금 설정</h2><div class="toolbar"><label>시작 잔액(원) <input id="carryInput" type="number" min="0" step="1" value="${Number(db.carry)||0}"></label><button class="btn" onclick="app.setCarry()">이월금 저장</button></div></section>
+<section class="panel"><h2>엑셀 일괄 가져오기</h2><p class="muted">엑셀(.xlsx) 또는 CSV 파일을 선택하세요. 시트 이름은 헌금, 지출을 권장합니다. 첫 행은 열 제목이어야 합니다.</p><div class="toolbar"><input id="importFile" type="file" accept=".xlsx,.xls,.csv"><button class="btn" onclick="app.importFile()">파일 읽기 및 미리보기</button><button class="btn" onclick="app.setCarry()">이월금 저장</button></div></section>
+<section class="panel"><h2>엑셀 일괄 가져오기</h2><p class="muted">엑셀(.xlsx) 또는 CSV 파일을 선택하세요. 시트 이름은 헌금, 지출을 권장합니다. 첫 행은 열 제목이어야 합니다.</p><div class="toolbar"><input id="importFile" type="file" accept=".xlsx,.xls,.csv"><button class="btn" onclick="app.importFile()">파일 읽기 및 미리보기</button><button class="btn" onclick="app.template()">입력용 엑셀 템플릿 다운로드</button></div><div id="previewArea">${preview||''}</div></section>
+<section class="panel"><h2>기록 관리</h2><h3>헌금 기록</h3>${table(['날짜','항목','이름','금액','관리'],incomeRows(db.incomes,true))}<h3>지출 기록</h3>${table(['날짜','분류','항목','금액','메모','관리'],expenseRows(db.expenses,true))}</section>
+<section class="panel"><h2>백업 및 초기화</h2><div class="toolbar"><button class="btn" onclick="app.backup()">JSON 백업 다운로드</button><button class="btn" onclick="app.restore()">JSON 백업 복원</button><button class="btn" onclick="app.reset()">샘플 데이터로 초기화</button></div></section>`}
+function render(){cards();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));const v={total:totalView,monthly:monthlyView,daily:dailyView,people:peopleView,expenses:expenseView,ledger:ledgerView,manage:manageView}[tab]();el('view').innerHTML=v}
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){tab=b.dataset.tab;edit=null;render()}});
+window.app={
+expand(v){expanded=v;document.querySelectorAll('#view details').forEach(d=>d.open=v)},
+month(m){month=m;render()},person(n){person=n;render()},filterPeople(){person='';render()},clearPeople(){person='';render()},
+expCat(c){expenseCat=c;render()},formKind(k){edit=k==='expense'?{kind:'expense',id:''}:null;render()},
+cancelEdit(){edit=null;render()},edit(k,id){edit={kind:k,id};tab='manage';render();window.scrollTo(0,0)},
+del(k,id){if(!confirm('이 기록을 삭제할까요?'))return;const a=k==='expense'?'expenses':'incomes';db[a]=db[a].filter(x=>x.id!==id);save()},
+submit(e){e.preventDefault();const f=new FormData(e.target),k=f.get('kind'),isE=k==='expense',id=f.get('id')||uid(),amount=Number(f.get('amount'));if(!Number.isSafeInteger(amount)||amount<=0){alert('금액은 1원 이상의 정수로 입력하세요.');return}const x=isE?{id,date:f.get('date'),category:f.get('category'),item:f.get('item').trim(),amount,memo:f.get('memo').trim()}:{id,date:f.get('date'),type:f.get('type'),name:f.get('name').trim(),amount};if(!x.date||(!isE&&!x.name)||(isE&&!x.item)){alert('필수 항목을 확인하세요.');return}const a=isE?'expenses':'incomes',i=db[a].findIndex(y=>y.id===id);if(i>=0)db[a][i]=x;else db[a].push(x);edit=null;save()},
+setCarry(){const n=Number(el('carryInput').value);if(!Number.isSafeInteger(n)||n<0){alert('이월금은 0 이상의 정수로 입력하세요.');return}db.carry=n;save()},
+template(){if(!window.XLSX){alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');return}const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['날짜','항목','이름','금액'],['2027-01-03','주일헌금','샘플 이름',10000]]),'헌금');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['날짜','분류','항목','금액','메모'],['2027-01-05','관리비','전기요금',50000,'메모']]),'지출');XLSX.writeFile(wb,'2027재정파일_입력템플릿.xlsx')},
+importFile(){const file=el('importFile').files[0];if(!file){alert('파일을 선택하세요.');return}if(!window.XLSX){alert('엑셀 라이브러리를 불러오지 못했습니다.');return}const reader=new FileReader();reader.onload=ev=>{try{const wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});const toDate=v=>{if(v instanceof Date)return v.toISOString().slice(0,10);if(typeof v==='number'&&v>20000)return new Date(Date.UTC(1899,11,30)+v*86400000).toISOString().slice(0,10);return String(v??'').slice(0,10)};const rows=(sheet)=>sheet?XLSX.utils.sheet_to_json(sheet,{defval:''}):[];let inc=[],exp=[];const first=wb.Sheets[wb.SheetNames[0]],firstData=rows(first),firstIsExpense=firstData.some(r=>Object.prototype.hasOwnProperty.call(r,'분류'));const incomeData=wb.Sheets['헌금']?rows(wb.Sheets['헌금']):(!firstIsExpense?firstData:[]);const expenseData=wb.Sheets['지출']?rows(wb.Sheets['지출']):(firstIsExpense?firstData:(wb.SheetNames[1]?rows(wb.Sheets[wb.SheetNames[1]]):[]));for(const r of incomeData){const date=toDate(r['날짜']),type=String(r['항목']||''),name=String(r['이름']||''),amount=Number(r['금액']);if(date&&type&&name&&Number.isSafeInteger(amount)&&amount>0)inc.push({id:uid(),date,type,name,amount})}for(const r of expenseData){const date=toDate(r['날짜']),category=String(r['분류']||''),item=String(r['항목']||''),amount=Number(r['금액']);if(date&&category&&item&&Number.isSafeInteger(amount)&&amount>0)exp.push({id:uid(),date,category,item,amount,memo:String(r['메모']||'')})}const unique=(arr,old)=>arr.filter(x=>!old.some(y=>Object.keys(x).filter(k=>k!=='id').every(k=>String(x[k])===String(y[k]))));const ni=unique(inc,db.incomes),ne=unique(exp,db.expenses);const dup=inc.length+exp.length-ni.length-ne.length;preview=`<div class="notice">가져오기 미리보기: 헌금 ${ni.length}건 / ${won(sum(ni))}, 지출 ${ne.length}건 / ${won(sum(ne))}. 중복 ${dup}건은 제외됩니다. 유효하지 않은 행은 무시했습니다.<div class="toolbar"><button class="btn primary" onclick="app.commitImport()">미리보기 자료 저장</button><button class="btn" onclick="app.cancelImport()">취소</button></div></div>`;window._import={ni,ne};el('previewArea').innerHTML=preview}catch(err){alert('파일을 읽지 못했습니다: '+err.message)}};reader.readAsArrayBuffer(file)},
+commitImport(){if(!window._import)return;db.incomes.push(...window._import.ni);db.expenses.push(...window._import.ne);window._import=null;preview=null;save();alert('가져오기가 완료되었습니다.')},
+cancelImport(){window._import=null;preview=null;render()},
+backup(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});download(blob,'2027재정파일_백업.json')},
+restore(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!Array.isArray(x.incomes)||!Array.isArray(x.expenses)||!Number.isFinite(Number(x.carry)))throw Error('형식이 올바르지 않습니다');if(confirm('현재 자료를 백업 파일의 자료로 교체할까요?')){db=x;save()}}catch(e){alert('복원 실패: '+e.message)}};r.readAsText(f)};i.click()},
+reset(){if(confirm('현재 자료를 삭제하고 테스트용 샘플 데이터로 초기화할까요?')){db=sample();person='';edit=null;save()}}
+};
+function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+render();
+})();
+</script>
+</body>
+</html>
