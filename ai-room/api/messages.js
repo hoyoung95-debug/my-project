@@ -30,7 +30,8 @@ async function save(messages) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = req.headers.origin || '';
+  try { if (origin && new URL(origin).host === req.headers.host) res.setHeader('Access-Control-Allow-Origin', origin); } catch {}
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Room-Token');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(204).end();

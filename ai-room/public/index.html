@@ -10,7 +10,8 @@ textarea{width:100%;box-sizing:border-box;min-height:90px}button{background:#3b8
 </style></head><body>
 <h1>AI 업무방</h1>
 <p>관리자 토큰을 넣으면 업무를 지시하고 보고를 볼 수 있어.</p>
-<div class="row"><input id="token" type="password" placeholder="토큰" style="flex:1"><button onclick="load()">불러오기</button></div>
+<div class="row"><input id="token" type="password" placeholder="토큰" style="flex:1"><button onclick="load()">불러오기</button><button onclick="logout()">토큰 삭제</button></div>
+<p style="color:#9ca3af;font-size:13px">토큰은 이 브라우저에 저장돼. 공용 PC에서는 사용 후 토큰 삭제를 눌러줘.</p>
 <div id="list"></div>
 <h2>새 메시지</h2>
 <div class="row">
@@ -21,6 +22,8 @@ textarea{width:100%;box-sizing:border-box;min-height:90px}button{background:#3b8
 <div class="row"><button onclick="send()">보내기</button></div>
 <script>
 const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+function logout(){localStorage.removeItem('roomToken');$('token').value='';$('list').innerHTML='';alert('저장된 토큰을 삭제했어.')}
 $('token').value=localStorage.getItem('roomToken')||'';
 async function api(method,body){
   const t=$('token').value.trim();localStorage.setItem('roomToken',t);
@@ -29,7 +32,7 @@ async function api(method,body){
 }
 async function load(){
   try{const d=await api('GET');
-    $('list').innerHTML=d.messages.map(m=>`<div class="msg"><div class="meta">${m.at} · ${m.from} → ${m.to} · ${m.type}</div>${m.text.replace(/</g,'&lt;')}</div>`).join('')||'<p>메시지가 없어.</p>';
+    $('list').innerHTML=d.messages.map(m=>`<div class="msg"><div class="meta">${esc(m.at)} · ${esc(m.from)} → ${esc(m.to)} · ${esc(m.type)}</div>${esc(m.text)}</div>`).join('')||'<p>메시지가 없어.</p>';
   }catch(e){alert('불러오기 실패: '+e.message)}
 }
 async function send(){
